@@ -1,3 +1,4 @@
+import { INSPECTOR_BASE_PATH } from "@/lib/oauthConnectionSnapshot";
 import { Button } from "@/components/ui/button";
 import { ConnectionStatus } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -23,7 +24,7 @@ const SidebarShare = ({
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
-    const u = new URL(location.origin + "/inspector");
+    const u = new URL(location.origin + (INSPECTOR_BASE_PATH || "/"));
     u.searchParams.set("serverUrl", sseUrl);
     u.searchParams.set("transport", transportType);
     if (transportType === "stdio") {

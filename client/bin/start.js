@@ -5,9 +5,36 @@ import { resolve, dirname } from "path";
 import { spawnPromise, spawn } from "spawn-rx";
 import { fileURLToPath } from "url";
 import { randomBytes } from "crypto";
+import { existsSync } from "fs";
+import { createRequire } from "module";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
+
+// The proxy this launcher starts. Inside the root @modelcontextprotocol/inspector
+// package (and in the monorepo) the server is a sibling directory, ../../server.
+// Installed on its own (npx @modelcontextprotocol/inspector-client), this package
+// sits at node_modules/@modelcontextprotocol/inspector-client, where ../.. has no
+// server in it, so the server comes from its declared inspector-server
+// dependency instead (#3059).
+function resolveInspectorServerPath() {
+  const sibling = resolve(__dirname, "../..", "server", "build", "index.js");
+  if (existsSync(sibling)) {
+    return sibling;
+  }
+  return createRequire(import.meta.url).resolve(
+    "@modelcontextprotocol/inspector-server/build/index.js",
+  );
+}
 const DEFAULT_MCP_PROXY_LISTEN_PORT = "6277";
+
+// Only an explicit truthy value disables auth; unset, empty, "false", "0" and
+// anything unrecognized leave it enabled. Identical to isAuthDisabledFlag in
+// server/src/request-guards.ts (whose parser lives in server/src/env-flags.ts)
+// so the launcher and the proxy always agree; keep the two in sync.
+function isAuthDisabledFlag(value) {
+  if (value === undefined) return false;
+  return ["true", "1", "yes"].includes(value.trim().toLowerCase());
+}
 
 function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms, true));
@@ -92,13 +119,7 @@ async function startProdServer(serverOptions) {
     transport,
     serverUrl,
   } = serverOptions;
-  const inspectorServerPath = resolve(
-    __dirname,
-    "../..",
-    "server",
-    "build",
-    "index.js",
-  );
+  const inspectorServerPath = resolveInspectorServerPath();
 
   const server = spawnPromise(
     "node",
@@ -167,6 +188,11 @@ async function startDevClient(clientOptions) {
 
   // Give vite time to start before opening or logging the URL
   setTimeout(() => {
+    console.log(
+      `\n⚠️  @modelcontextprotocol/inspector v1 is deprecated and reaches end of life on 2027-01-01.\n` +
+        `    Upgrade:  npx @modelcontextprotocol/inspector@latest\n` +
+        `    Until then v1 receives security fixes only; after that, no fixes of any kind.`,
+    );
     console.log(`\n🚀 MCP Inspector is up and running at:\n   ${url}\n`);
     if (process.env.MCP_AUTO_OPEN_ENABLED !== "false") {
       console.log("🌐 Opening browser...");
@@ -197,13 +223,10 @@ async function startProdClient(clientOptions) {
     abort,
     cancelled,
   } = clientOptions;
-  const inspectorClientPath = resolve(
-    __dirname,
-    "../..",
-    "client",
-    "bin",
-    "client.js",
-  );
+  // The UI server is the file next to this one. (It used to be reached as
+  // ../../client/bin/client.js, the same file inside the root package but a
+  // missing one when this package is installed on its own.)
+  const inspectorClientPath = resolve(__dirname, "client.js");
 
   const url = getClientUrl(
     CLIENT_PORT,
@@ -287,7 +310,7 @@ async function main() {
   // Use provided token from environment or generate a new one
   const sessionToken =
     process.env.MCP_PROXY_AUTH_TOKEN || randomBytes(32).toString("hex");
-  const authDisabled = !!process.env.DANGEROUSLY_OMIT_AUTH;
+  const authDisabled = isAuthDisabledFlag(process.env.DANGEROUSLY_OMIT_AUTH);
 
   const abort = new AbortController();
 

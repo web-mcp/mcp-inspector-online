@@ -4,6 +4,20 @@ import cors from "cors";
 import { parseArgs } from "node:util";
 import { parse as shellParseArgs } from "shell-quote";
 import nodeFetch, { Headers as NodeHeaders } from "node-fetch";
+import {
+  assertSafeProxyTarget,
+  createPinnedAgent,
+  ProxyTargetError,
+} from "./proxy-security.js";
+import {
+  createOriginValidationMiddleware,
+  isAuthDisabledFlag,
+} from "./request-guards.js";
+import {
+  readCappedBody,
+  ProxyResponseTooLargeError,
+} from "./proxy-response.js";
+import { createSseLineCapTransform, shouldCapSseBody } from "./sse-line-cap.js";
 
 // Type-compatible wrappers for node-fetch to work with browser-style types
 const fetch = nodeFetch;
@@ -28,6 +42,13 @@ import express from "express";
 import rateLimit from "express-rate-limit";
 import { findActualExecutable } from "spawn-rx";
 import mcpProxy, { type ProxyHeaderHolder } from "./mcpProxy.js";
+import {
+  nextRedirectRequest,
+  normalizeProxyHeaders,
+  type ProxyHopRequest,
+} from "./proxy-redirect.js";
+import { formatHeaderNamesForLog, formatQueryForLog } from "./log-format.js";
+import { isSameOriginApiAllowedFlag } from "./fetch-metadata.js";
 import { randomUUID, randomBytes, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
@@ -225,34 +246,19 @@ const sessionHeaderHolders: Map<string, ProxyHeaderHolder> = new Map(); // For d
 // Use provided token from environment or generate a new one
 const sessionToken =
   process.env.MCP_PROXY_AUTH_TOKEN || randomBytes(32).toString("hex");
-const authDisabled = !!process.env.DANGEROUSLY_OMIT_AUTH;
+const authDisabled = isAuthDisabledFlag(process.env.DANGEROUSLY_OMIT_AUTH);
+const allowSameOriginApi = isSameOriginApiAllowedFlag(
+  process.env.DANGEROUSLY_ALLOW_SAME_ORIGIN_API,
+);
 
-// Origin validation middleware to prevent DNS rebinding attacks
-const originValidationMiddleware = (
-  req: express.Request,
-  res: express.Response,
-  next: express.NextFunction,
-) => {
-  const origin = req.headers.origin;
-
-  // Default origins based on CLIENT_PORT or use environment variable
-  const clientPort = process.env.CLIENT_PORT || "6274";
-  const defaultOrigin = `http://localhost:${clientPort}`;
-  const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(",") || [
-    defaultOrigin,
-  ];
-
-  if (origin && !allowedOrigins.includes(origin)) {
-    console.error(`Invalid origin: ${origin}`);
-    res.status(403).json({
-      error: "Forbidden - invalid origin",
-      message:
-        "Request blocked to prevent DNS rebinding attacks. Configure allowed origins via environment variable.",
-    });
-    return;
-  }
-  next();
-};
+// Origin validation middleware to prevent DNS rebinding attacks. When auth is
+// disabled it also rejects requests that carry no Origin header, and unless
+// DANGEROUSLY_ALLOW_SAME_ORIGIN_API is set it rejects same-origin browser
+// requests (see fetch-metadata.ts).
+const originValidationMiddleware = createOriginValidationMiddleware(
+  authDisabled,
+  allowSameOriginApi,
+);
 
 const authMiddleware = (
   req: express.Request,
@@ -402,7 +408,25 @@ const createCustomFetch = (headerHolder: ProxyHeaderHolder) => {
     if (isSSE && response.body) {
       // For SSE requests, we need to convert the Node.js stream to a web ReadableStream
       // because the EventSource polyfill expects web-compatible streams
-      const webStream = createWebReadableStream(response.body);
+      let webStream = createWebReadableStream(response.body);
+
+      // The SDK's SSE parser buffers a line until it sees a terminator and has
+      // no limit of its own, so bound the line length here; an upstream that
+      // never ends a line fails its connection instead of exhausting memory.
+      // A GET that asked for SSE is capped whatever its Content-Type, since
+      // the SDK's Streamable HTTP GET parses any 2xx body as SSE.
+      const method =
+        init?.method ?? (input instanceof Request ? input.method : undefined);
+      if (
+        shouldCapSseBody({
+          status: response.status,
+          contentType: response.headers.get("content-type"),
+          method,
+          accept: acceptHeader,
+        })
+      ) {
+        webStream = webStream.pipeThrough(createSseLineCapTransform());
+      }
 
       // Create a new response with the web-compatible stream
       // Convert node-fetch headers to plain object for web Response compatibility
@@ -430,7 +454,7 @@ const createTransport = async (
   headerHolder?: ProxyHeaderHolder;
 }> => {
   const query = req.query;
-  console.log("Query parameters:", JSON.stringify(query));
+  console.log("Query parameters:", formatQueryForLog(query));
 
   const transportType = query.transportType as string;
 
@@ -461,7 +485,7 @@ const createTransport = async (
     const headerHolder: ProxyHeaderHolder = { headers };
 
     console.log(
-      `SSE transport: url=${url}, headers=${JSON.stringify(headers)}`,
+      `SSE transport: url=${url}, headers=${formatHeaderNamesForLog(headers)}`,
     );
 
     const transport = new SSEClientTransport(new URL(url), {
@@ -861,6 +885,65 @@ app.get("/health", (req, res) => {
   });
 });
 
+const MAX_PROXY_REDIRECTS = 5;
+
+// Fetch that follows redirects manually so every hop's target is re-validated
+// against assertSafeProxyTarget — otherwise an allowed host could redirect the
+// proxy into a blocked internal/metadata address.
+//
+// On each hop we call assertSafeProxyTarget (which resolves DNS and validates
+// every returned IP) and then pass a createPinnedAgent to node-fetch so it
+// connects to the IP we just validated instead of re-resolving the hostname.
+// This eliminates the TOCTOU window between the block-list check and the
+// actual TCP connection that a DNS-rebinding attack would exploit.
+//
+// What each redirect does to the next hop's request — dropping credentials
+// when the origin changes, and the 301/302/303 method and body rewrite — is
+// nextRedirectRequest in proxy-redirect.ts.
+async function safeProxyFetch(initialUrl: string, init?: RequestInit) {
+  let request: ProxyHopRequest = {
+    url: new URL(initialUrl),
+    method: init?.method ?? "GET",
+    body: init?.body as string | undefined,
+    headers: normalizeProxyHeaders(init?.headers),
+  };
+
+  for (let hop = 0; hop <= MAX_PROXY_REDIRECTS; hop++) {
+    const currentUrl = request.url;
+    if (!["http:", "https:"].includes(currentUrl.protocol)) {
+      throw new ProxyTargetError("Only http/https URLs are allowed");
+    }
+
+    // Resolve DNS once, validate every address, and pin the connection to that
+    // validated set so node-fetch never does a second DNS lookup. All of them
+    // are passed through, so Node's address-family fallback still works while
+    // the reachable set stays limited to what was just validated.
+    const validatedAddresses = await assertSafeProxyTarget(currentUrl);
+    const agent = createPinnedAgent(currentUrl.protocol, validatedAddresses);
+
+    const response = await fetch(currentUrl.toString(), {
+      method: request.method,
+      headers: request.headers,
+      body: request.body,
+      redirect: "manual",
+      agent,
+    });
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      if (!location) {
+        return response;
+      }
+      request = nextRedirectRequest(request, response.status, location);
+      continue;
+    }
+
+    return response;
+  }
+
+  throw new ProxyTargetError("Too many redirects");
+}
+
 app.post(
   "/fetch",
   express.json(),
@@ -888,13 +971,30 @@ app.post(
         return;
       }
 
-      const response = await fetch(url, {
-        method: init?.method ?? "GET",
-        headers: (init?.headers as Record<string, string>) ?? {},
-        body: init?.body as string | undefined,
-      });
+      let response: Awaited<ReturnType<typeof safeProxyFetch>>;
+      try {
+        response = await safeProxyFetch(url, init);
+      } catch (error) {
+        if (error instanceof ProxyTargetError) {
+          res.status(403).json({ error: error.message });
+          return;
+        }
+        throw error;
+      }
 
-      const responseBody = await response.text();
+      // Read the body through a byte cap rather than response.text(), which
+      // would buffer whatever the upstream sends. An oversize body is an
+      // upstream failure, reported to the client as 502 Bad Gateway.
+      let responseBody: string;
+      try {
+        responseBody = await readCappedBody(response);
+      } catch (error) {
+        if (error instanceof ProxyResponseTooLargeError) {
+          res.status(502).json({ error: error.message });
+          return;
+        }
+        throw error;
+      }
       const headers: Record<string, string> = {};
       response.headers.forEach((value, key) => {
         headers[key] = value;
@@ -957,6 +1057,11 @@ const HOST = process.env.HOST || "localhost";
 
 const server = app.listen(PORT, HOST);
 server.on("listening", () => {
+  console.log(
+    `\n⚠️  @modelcontextprotocol/inspector v1 is deprecated and reaches end of life on 2027-01-01.\n` +
+      `    Upgrade:  npx @modelcontextprotocol/inspector@latest\n` +
+      `    Until then v1 receives security fixes only; after that, no fixes of any kind.\n`,
+  );
   console.log(`⚙️ Proxy server listening on ${HOST}:${PORT}`);
   if (!authDisabled) {
     console.log(
@@ -966,6 +1071,14 @@ server.on("listening", () => {
   } else {
     console.log(
       `⚠️  WARNING: Authentication is disabled. This is not recommended.`,
+    );
+  }
+  if (allowSameOriginApi) {
+    console.log(
+      `⚠️  WARNING: DANGEROUSLY_ALLOW_SAME_ORIGIN_API is set. Same-origin browser ` +
+        `requests to the proxy API are allowed, including from documents the ` +
+        `proxy serves itself (the MCP Apps sandbox). Opening MCP App links with ` +
+        `noopener in the client is the only remaining layer.`,
     );
   }
 });

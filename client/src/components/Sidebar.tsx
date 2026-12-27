@@ -46,6 +46,7 @@ import { useToast } from "../lib/hooks/useToast";
 import IconDisplay, { WithIcons } from "./IconDisplay";
 import { validateRedirectUrl } from "@/utils/urlValidation";
 import SidebarShare from "./SidebarShare";
+import { OAUTH_CALLBACK_PATH } from "@/lib/oauthConnectionSnapshot";
 
 interface SidebarProps {
   connectionStatus: ConnectionStatus;
@@ -611,7 +612,7 @@ const Sidebar = ({
                         readOnly
                         placeholder="Redirect URL"
                         value={
-                          window.location.origin + "/inspector/oauth/callback"
+                          window.location.origin + OAUTH_CALLBACK_PATH
                         }
                         className="font-mono"
                       />

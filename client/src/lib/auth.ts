@@ -12,6 +12,13 @@ import { discoverAuthorizationServerMetadata } from "@modelcontextprotocol/sdk/c
 import { SESSION_KEYS, getServerSpecificKey } from "./constants";
 import { generateOAuthState } from "@/utils/oauthUtils";
 import { validateRedirectUrl } from "@/utils/urlValidation";
+import {
+  OAUTH_CALLBACK_PATH,
+  OAUTH_DEBUG_CALLBACK_PATH,
+  OAuthConnectionSnapshot,
+  clearOAuthConnectionSnapshot,
+  saveOAuthConnectionSnapshot,
+} from "./oauthConnectionSnapshot";
 
 /**
  * Discovers OAuth scopes from server metadata, with preference for resource metadata scopes
@@ -70,6 +77,30 @@ export const getClientInformationFromSessionStorage = async ({
   return await OAuthClientInformationSchema.parseAsync(JSON.parse(value));
 };
 
+/**
+ * The stored preregistered entry when it holds the same credentials as
+ * `clientInformation`, whatever issuer either one is bound to.
+ */
+const findMatchingPreregisteredClient = (
+  serverUrl: string,
+  clientInformation: OAuthClientInformation,
+): OAuthClientInformation | undefined => {
+  const value = sessionStorage.getItem(
+    getServerSpecificKey(
+      SESSION_KEYS.PREREGISTERED_CLIENT_INFORMATION,
+      serverUrl,
+    ),
+  );
+  if (!value) {
+    return undefined;
+  }
+  const stored = OAuthClientInformationSchema.parse(JSON.parse(value));
+  return stored.client_id === clientInformation.client_id &&
+    stored.client_secret === clientInformation.client_secret
+    ? stored
+    : undefined;
+};
+
 export const saveClientInformationToSessionStorage = ({
   serverUrl,
   clientInformation,
@@ -85,7 +116,20 @@ export const saveClientInformationToSessionStorage = ({
       : SESSION_KEYS.CLIENT_INFORMATION,
     serverUrl,
   );
-  sessionStorage.setItem(key, JSON.stringify(clientInformation));
+
+  // The configured credentials are rewritten on every mount, without an issuer.
+  // Keep the stored binding while they are unchanged; new ones start unbound.
+  const issuer =
+    clientInformation.issuer ??
+    (isPreregistered
+      ? findMatchingPreregisteredClient(serverUrl, clientInformation)?.issuer
+      : undefined);
+  sessionStorage.setItem(
+    key,
+    JSON.stringify(
+      issuer ? { ...clientInformation, issuer } : clientInformation,
+    ),
+  );
 };
 
 export const clearClientInformationFromSessionStorage = ({
@@ -130,7 +174,15 @@ export const clearScopeFromSessionStorage = (serverUrl: string) => {
 };
 
 export class InspectorOAuthClientProvider implements OAuthClientProvider {
-  constructor(protected serverUrl: string) {
+  /**
+   * @param connection The connection this authorization is for. It is saved
+   * per tab just before redirecting, and is the only thing the callback will
+   * reconnect with; omit it and the callback will not reconnect.
+   */
+  constructor(
+    protected serverUrl: string,
+    private connection?: Omit<OAuthConnectionSnapshot, "serverUrl">,
+  ) {
     // Save the server URL to session storage
     sessionStorage.setItem(SESSION_KEYS.SERVER_URL, serverUrl);
   }
@@ -140,11 +192,11 @@ export class InspectorOAuthClientProvider implements OAuthClientProvider {
   }
 
   get redirectUrl() {
-    return window.location.origin + "/inspector/oauth/callback";
+    return window.location.origin + OAUTH_CALLBACK_PATH;
   }
 
   get debugRedirectUrl() {
-    return window.location.origin + "/inspector/oauth/callback/debug";
+    return window.location.origin + OAUTH_DEBUG_CALLBACK_PATH;
   }
 
   get redirect_uris() {
@@ -200,12 +252,28 @@ export class InspectorOAuthClientProvider implements OAuthClientProvider {
     );
   }
 
+  /** Whether `clientInformation()` returns configured, not registered, credentials. */
+  hasPreregisteredClient(): boolean {
+    return (
+      sessionStorage.getItem(
+        getServerSpecificKey(
+          SESSION_KEYS.PREREGISTERED_CLIENT_INFORMATION,
+          this.serverUrl,
+        ),
+      ) !== null
+    );
+  }
+
   saveClientInformation(clientInformation: OAuthClientInformation) {
-    // Save the dynamically registered client information to session storage
+    // The SDK also calls this to stamp `issuer` on credentials already in use.
+    // For preregistered ones the stamp must land on the entry that
+    // `clientInformation()` reads back, or the binding is never enforced.
     saveClientInformationToSessionStorage({
       serverUrl: this.serverUrl,
       clientInformation,
-      isPreregistered: false,
+      isPreregistered:
+        findMatchingPreregisteredClient(this.serverUrl, clientInformation) !==
+        undefined,
     });
   }
 
@@ -227,6 +295,14 @@ export class InspectorOAuthClientProvider implements OAuthClientProvider {
   redirectToAuthorization(authorizationUrl: URL) {
     // Validate the URL using the shared utility
     validateRedirectUrl(authorizationUrl.href);
+    if (this.connection) {
+      saveOAuthConnectionSnapshot({
+        ...this.connection,
+        serverUrl: this.serverUrl,
+      });
+    } else {
+      clearOAuthConnectionSnapshot();
+    }
     window.location.href = authorizationUrl.href;
   }
 

@@ -1,6 +1,10 @@
 import { useEffect, useRef } from "react";
 import { InspectorOAuthClientProvider } from "../lib/auth";
 import { SESSION_KEYS } from "../lib/constants";
+import {
+  clearOAuthConnectionSnapshot,
+  INSPECTOR_BASE_PATH,
+} from "../lib/oauthConnectionSnapshot";
 import { auth } from "@modelcontextprotocol/sdk/client/auth.js";
 import { useToast } from "@/lib/hooks/useToast";
 import {
@@ -9,7 +13,8 @@ import {
 } from "@/utils/oauthUtils.ts";
 
 interface OAuthCallbackProps {
-  onConnect: (serverUrl: string) => void;
+  /** Reconnects, or returns why it will not. */
+  onConnect: (serverUrl: string) => string | undefined;
 }
 
 const OAuthCallback = ({ onConnect }: OAuthCallbackProps) => {
@@ -67,11 +72,16 @@ const OAuthCallback = ({ onConnect }: OAuthCallbackProps) => {
         description: "Successfully authenticated with OAuth",
         variant: "default",
       });
-      onConnect(serverUrl);
+      const refusal = onConnect(serverUrl);
+      if (refusal) {
+        notifyError(refusal);
+      }
     };
 
     handleCallback().finally(() => {
-      window.history.replaceState({}, document.title, "/inspector");
+      // The snapshot belongs to this one redirect; drop it whatever the outcome.
+      clearOAuthConnectionSnapshot();
+      window.history.replaceState({}, document.title, INSPECTOR_BASE_PATH || "/");
     });
   }, [toast, onConnect]);
 

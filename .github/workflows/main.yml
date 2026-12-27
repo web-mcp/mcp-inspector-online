@@ -1,9 +1,18 @@
+# `v1/main` is the deprecated maintenance line: it publishes straight from this
+# branch to the `v1-latest` dist-tag and never merges into `main`, which now
+# carries v2. Keep these filters pinned to `v1/main` — a stale `main` entry here
+# describes a topology that no longer exists, and would start matching the moment
+# anything put a v1-shaped tree back on that branch.
+#
+# (For `push`, GitHub runs the workflow file from the pushed commit, so this file
+# is only ever consulted for `v1/main` regardless. The filter states intent.)
 on:
   push:
     branches:
-      - main
-
+      - v1/main
   pull_request:
+    branches:
+      - v1/main
   release:
     types: [published]
 
@@ -14,9 +23,6 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Check formatting
-        run: npx prettier --check .
-
       - uses: actions/setup-node@v6
         with:
           node-version-file: package.json
@@ -25,6 +31,9 @@ jobs:
       # Working around https://github.com/npm/cli/issues/4828
       # - run: npm ci
       - run: npm install --no-package-lock
+
+      - name: Check formatting
+        run: npm run prettier-check
 
       - name: Check version consistency
         run: npm run check-version
@@ -35,6 +44,10 @@ jobs:
 
       - name: Run client tests
         working-directory: ./client
+        run: npm test
+
+      - name: Run server tests
+        working-directory: ./server
         run: npm test
 
       - run: npm run build
@@ -65,6 +78,15 @@ jobs:
       - name: Ensure npm CLI supports OIDC trusted publishing
         run: npm install -g npm@^11.5.1
 
+      # `publish-all` pins `--tag v1-latest` on all four packages.
+      #
+      # Do NOT drop the flag: without an explicit tag npm assigns `latest`, so a
+      # v1 security release would drag `latest` back from v2 and every
+      # `npx @modelcontextprotocol/inspector` would silently get deprecated v1.
+      #
+      # Do NOT "simplify" the tag to `v1`: npm rejects any dist-tag that parses
+      # as a SemVer range, and `v1` does (`npm error Tag name must not be a
+      # valid SemVer range: v1`). That would fail the publish outright.
       - run: npm run publish-all
         env:
           NPM_CONFIG_PROVENANCE: "true"
@@ -94,6 +116,12 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
+          # Do NOT drop this: on a tag event the default `latest=auto` adds a
+          # `latest` tag, so every v1 release would move the image's `latest`
+          # from the current v2 release to deprecated v1 (#2958). This is the
+          # GHCR counterpart of `publish-all`'s `--tag v1-latest` on npm.
+          flavor: |
+            latest=false
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3

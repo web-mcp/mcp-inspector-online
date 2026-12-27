@@ -1,3 +1,13 @@
+> # ⚠️ Deprecated
+>
+> **`@modelcontextprotocol/inspector` v1 is deprecated and reaches end of life on January 1, 2027.**
+>
+> ```
+> npx @modelcontextprotocol/inspector@latest
+> ```
+>
+> Until then v1 receives **security fixes only**; after that, it receives no fixes of any kind, including security. All new development happens in v2.
+
 # React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
