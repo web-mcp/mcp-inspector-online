@@ -29,3 +29,5 @@ test-servers/build
 /*.server.json
 /configs/
 pr-screenshots
+
+clients/embed/dist-sandbox

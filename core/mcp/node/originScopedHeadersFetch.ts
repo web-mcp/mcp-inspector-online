@@ -52,7 +52,7 @@
  */
 
 import { requestUrlOf } from "../../auth/requestTimeout.js";
-import { CROSS_ORIGIN_HEADERS } from "./fetchGuard.js";
+import { CROSS_ORIGIN_HEADERS } from "../crossOriginHeaders.js";
 
 /** Whether a configured header of this name stays on a request to another origin. */
 function staysCrossOrigin(name: string): boolean {

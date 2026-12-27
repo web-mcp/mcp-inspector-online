@@ -66,6 +66,7 @@
  */
 
 import type { LookupAddress } from "node:dns";
+import { CROSS_ORIGIN_HEADERS } from "../crossOriginHeaders.js";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP, type LookupFunction } from "node:net";
 import type { Dispatcher } from "undici";
@@ -363,24 +364,7 @@ function hopFetchFor(
 // Redirect hops
 // ---------------------------------------------------------------------------
 
-/**
- * The only headers a hop to another origin keeps: content negotiation and
- * protocol identification, none of which says anything about the user.
- *
- * An allowlist rather than a list of credential names, because a credential
- * has no fixed name. `Authorization` and `Cookie` are the standard ones, but
- * a server's custom headers ride OAuth requests to that server's own origin
- * (#2985) and routinely hold one under a name of the user's choosing
- * (`X-API-Key`). A redirect off that origin is a destination the server
- * chose, so everything not on this list stays behind.
- */
-export const CROSS_ORIGIN_HEADERS: ReadonlySet<string> = new Set([
-  "accept",
-  "accept-encoding",
-  "accept-language",
-  "mcp-protocol-version",
-  "user-agent",
-]);
+export { CROSS_ORIGIN_HEADERS } from "../crossOriginHeaders.js";
 
 /**
  * Headers that describe the request body, dropped with it so a rewritten GET

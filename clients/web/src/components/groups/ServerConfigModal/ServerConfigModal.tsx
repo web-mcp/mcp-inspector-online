@@ -51,9 +51,21 @@ export interface ServerConfigModalProps {
    * could type a value into the one dialog that never said where it goes.
    */
   secretStorage?: SecretStorageInfo;
+  /**
+   * Transports shown but not selectable. A host that cannot run a transport
+   * (a browser-only build has no stdio) greys it out instead of letting the
+   * user configure a server that can never connect.
+   */
+  disabledTransports?: readonly TransportChoice[];
 }
 
-type TransportChoice = "stdio" | "sse" | "streamable-http";
+export type TransportChoice = "stdio" | "sse" | "streamable-http";
+
+const TRANSPORT_OPTIONS: { value: TransportChoice; label: string }[] = [
+  { value: "stdio", label: "stdio (local process)" },
+  { value: "sse", label: "sse (Server-Sent Events)" },
+  { value: "streamable-http", label: "streamable-http" },
+];
 
 interface FormState {
   id: string;
@@ -207,7 +219,16 @@ export function ServerConfigModal({
   onClose,
   onSubmit,
   secretStorage,
+  disabledTransports,
 }: ServerConfigModalProps) {
+  const transportOptions = useMemo(
+    () =>
+      TRANSPORT_OPTIONS.map((option) => ({
+        ...option,
+        disabled: disabledTransports?.includes(option.value) ?? false,
+      })),
+    [disabledTransports],
+  );
   const initial = useMemo(
     () => configToFormState(initialId, initialConfig, mode),
     [initialId, initialConfig, mode],
@@ -354,11 +375,7 @@ export function ServerConfigModal({
 
           <Select
             label="Transport"
-            data={[
-              { value: "stdio", label: "stdio (local process)" },
-              { value: "sse", label: "sse (Server-Sent Events)" },
-              { value: "streamable-http", label: "streamable-http" },
-            ]}
+            data={transportOptions}
             value={form.transport}
             onChange={setTransport}
             allowDeselect={false}

@@ -1,0 +1,20 @@
+/*
+ * Stylesheet entry for the embedded Inspector: the same global sheets
+ * clients/web/src/main.tsx loads, in the same order, plus the mount rules.
+ *
+ * `.mcp-inspector-embed` stands in for the web client's `#root` rule in
+ * App.css: the 1280px floor, and the `transform` that makes the mount the
+ * containing block for the AppShell's fixed header and footer. A host page has
+ * no `#root`, so without it the header and footer would pin to the viewport.
+ */
+
+@import "@mantine/core/styles.css";
+@import "@mantine/notifications/styles.css";
+@import "@inspector/web/theme/fonts/fonts.css";
+@import "@inspector/web/App.css";
+
+.mcp-inspector-embed {
+  min-width: 1280px;
+  min-height: 100vh;
+  transform: translateZ(0);
+}

@@ -1,0 +1,67 @@
+{
+  // Type-checks the embed client together with the web client source and core
+  // it bundles. Compiler options mirror clients/web/tsconfig.app.json, so the
+  // upstream source is checked under the rules it is written for.
+  //
+  // `paths` mirrors the Vite config: the two source aliases, the web client's
+  // react-syntax-highlighter stubs, and a catch-all that resolves every bare
+  // package from this client's own install (the counterpart of the Vite
+  // `single-install` plugin). Paths are relative to this file.
+  "compilerOptions": {
+    "target": "ES2023",
+    "useDefineForClassFields": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "types": ["vite/client", "node"],
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true,
+    "paths": {
+      "@inspector/core/*": ["../../core/*"],
+      "@inspector/web/*": ["../web/src/*"],
+      "react-syntax-highlighter/dist/esm/prism-light": [
+        "../web/src/types/react-syntax-highlighter-prism-light"
+      ],
+      "react-syntax-highlighter/dist/esm/styles/prism/tomorrow": [
+        "../web/src/types/react-syntax-highlighter-style"
+      ],
+      "react-syntax-highlighter/dist/esm/languages/prism/*": [
+        "../web/src/types/react-syntax-highlighter-grammar"
+      ],
+      // Packages without bundled types resolve to their @types package, and
+      // subpath exports are spelled out: `paths` substitution skips a
+      // package's `exports` map, so the catch-all below cannot reach them.
+      "react": ["./node_modules/@types/react"],
+      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"],
+      "react-dom": ["./node_modules/@types/react-dom"],
+      "react-dom/client": ["./node_modules/@types/react-dom/client"],
+      "papaparse": ["./node_modules/@types/papaparse"],
+      "proper-lockfile": ["./node_modules/@types/proper-lockfile"],
+      // The MCP SDK packages, at the ESM declarations their `exports` name.
+      // Through the catch-all they would resolve to the CJS `.d.cts` files,
+      // a second copy of every class that ext-apps (resolving via `exports`)
+      // does not accept.
+      "@modelcontextprotocol/client": ["./node_modules/@modelcontextprotocol/client/dist/index.d.mts"],
+      "@modelcontextprotocol/client/stdio": ["./node_modules/@modelcontextprotocol/client/dist/stdio.d.mts"],
+      "@modelcontextprotocol/client/validators/ajv": ["./node_modules/@modelcontextprotocol/client/dist/validators/ajv.d.mts"],
+      "@modelcontextprotocol/client/validators/cf-worker": ["./node_modules/@modelcontextprotocol/client/dist/validators/cfWorker.d.mts"],
+      "@modelcontextprotocol/core": ["./node_modules/@modelcontextprotocol/core/dist/index.d.mts"],
+      "@modelcontextprotocol/core/ext/skills": ["./node_modules/@modelcontextprotocol/core/dist/ext/skills/index.d.mts"],
+      "@modelcontextprotocol/ext-apps/app-bridge": ["./node_modules/@modelcontextprotocol/ext-apps/dist/src/app-bridge.d.ts"],
+      "@modelcontextprotocol/ext-apps/server": ["./node_modules/@modelcontextprotocol/ext-apps/dist/src/server/index.d.ts"],
+      "@modelcontextprotocol/ext-tasks/*": ["./node_modules/@modelcontextprotocol/ext-tasks/dist/*/index.d.ts"],
+      "*": ["./node_modules/*"]
+    }
+  },
+  "include": ["src", "types.d.ts", "vite.config.ts"]
+}

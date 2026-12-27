@@ -1,0 +1,96 @@
+# @mcp/inspector — the embeddable web client
+
+The web client (`clients/web`) as a React component that runs **without its
+Node backend**: every MCP request goes straight from the browser to the server.
+This is a fork-only client, used by the online Inspector website and the Web MCP
+browser extension.
+
+```tsx
+import { InspectorApp } from "@mcp/inspector";
+import "@mcp/inspector/style.css";
+
+<InspectorApp basePath="/inspector" fetch={myFetch} />;
+```
+
+| Prop                 | Default                    | Purpose                                                                 |
+| -------------------- | -------------------------- | ----------------------------------------------------------------------- |
+| `fetch`              | `globalThis.fetch`         | Outbound fetch for MCP and OAuth traffic (e.g. a CORS-relaying fetch).  |
+| `basePath`           | `""`                       | Path the app is mounted at; the OAuth callback defaults under it.       |
+| `oauthCallbackPath`  | `${basePath}/oauth/callback` | Path the authorization server redirects back to. It must mount the app. |
+| `oauthRedirectUrl`   | this origin + `oauthCallbackPath` | Redirect URI sent to authorization servers, for a host they would refuse (an extension page): an https relay that returns `code`/`state` to `oauthCallbackPath` in the same tab. |
+| `storagePrefix`      | `mcp-inspector-embed`      | `localStorage` key prefix for servers and settings.                     |
+| `version`            | —                          | Shown in the UI.                                                        |
+| `serverLinks`        | `true`                     | Accept `?serverUrl=&transport=` links (see below).                      |
+| `sandboxUrl`         | —                          | Cross-origin MCP Apps sandbox page (see below). Unset, Apps are off.    |
+| `forceColorScheme` / `defaultColorScheme` | —     | Passed to `MantineProvider`.                                            |
+
+## How it works
+
+No upstream source is edited. `vite.config.ts` swaps whole modules at build time:
+
+- **`src/overrides/`** replaces the four `clients/web/src/lib` modules that talk
+  to the Node backend (`environmentFactory`, `webProxiedFetch`,
+  `remoteOAuthStorage`, `tabEventChannel`), plus `core/mcp/linearPatternValidator`,
+  which falls back to the SDK's interpreting validator where the page's CSP
+  forbids `eval` (every Manifest V3 extension page does).
+- **`src/overrides/ServerConfigModal.tsx`** wraps the upstream Add server
+  dialog: stdio is greyed out (via the dialog's `disabledTransports` prop, a
+  fork addition) and a new server starts on Streamable HTTP.
+- **`src/overrides/deepLink.ts`** re-keys a server link to its own entry (an
+  existing one with the same URL, or an id from the host) instead of
+  upstream's single `deep-link` entry.
+- **`src/backend/`** answers the web client's own `/api/*` calls in the page
+  (servers in `localStorage`, config, storage) through a scoped `fetch`
+  interceptor that only matches the page's own origin.
+- **`src/transport.ts`** builds the browser-direct transports with the same
+  fetch-wrapper stack as the Node backend. stdio is unavailable in a browser.
+
+Not supported: stdio servers, config import from disk, the web client's own token-gated deep links,
+and the dedicated app origin for `_meta.ui.domain` (such apps render under the
+opaque origin, with upstream's warning).
+
+## Server links
+
+`?serverUrl=<url>&transport=<streamable-http|sse>[&name=<id>]` opens the
+Inspector connected to that server. `name` becomes the entry's id (sanitized,
+suffixed if taken); without it the id comes from the host. `src/serverLink.ts` rewrites the link into the web
+client's own deep-link form with a per-page token, so upstream's flow adds the
+server and connects (each server gets its own entry, see
+`src/overrides/deepLink.ts`). Its token gate guards stdio spawning and the
+Node backend, neither of which exists here; only `serverUrl` and `transport`
+are carried over, so a link cannot reach `openApp`/`autoOpen`.
+
+## MCP Apps sandbox
+
+Apps render exactly as upstream: the web client frames `sandboxUrl`, the
+unmodified `clients/web/static/sandbox_proxy.html`, which must be served from an
+origin other than the host page's. `scripts/build-sandbox.mjs` renders it the
+way `server/sandbox-controller.ts` does (embedder allow-list in the page, the
+same `frame-ancestors` header) as a static site:
+
+```sh
+# Cloudflare Pages site in dist-sandbox/ (sandbox/index.html + _headers)
+SANDBOX_EMBEDDER_ORIGINS=https://mcp.ziziyi.com,chrome-extension://<id> \
+  pnpm --filter @mcp/inspector build:sandbox
+
+# Local: serve on http://127.0.0.1:6275/sandbox/ (loopback embedders by default)
+pnpm --filter @mcp/inspector dev:sandbox
+```
+
+Pass the deployed `https://<sandbox-host>/sandbox/` as `sandboxUrl`. Use a host
+on a different site from the Inspector where possible: a sibling subdomain is
+cross-origin but same-site, so it shares parent-domain cookies with the
+Inspector's site.
+
+## Develop
+
+Installed and built by the Web MCP monorepo (pnpm workspace member):
+
+```sh
+pnpm --filter @mcp/inspector build      # dist/
+pnpm --filter @mcp/inspector typecheck
+```
+
+Upgrading upstream: merge the new upstream tag, rebuild, and check that each
+override still matches the signature of the module it replaces (each one is
+typed `typeof Original`, so `typecheck` catches drift).
