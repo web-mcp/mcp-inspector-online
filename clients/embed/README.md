@@ -51,7 +51,7 @@ No upstream source is edited. `vite.config.ts` swaps whole modules at build time
   `GET` (typically a 405 sent without CORS headers). The Network log still
   shows the failed request and Connection Info shows the stream as refused.
 
-Two layout changes are edits to upstream source, kept small and marked
+A few changes are edits to upstream source, kept small and marked
 `web-mcp:` so a rebase finds them:
 
 - **`InspectorView.tsx`** keeps the monitoring column in place while no server
@@ -62,7 +62,17 @@ Two layout changes are edits to upstream source, kept small and marked
 - **`ServerCard.tsx`** shows the command/URL as one line with a copy button
   instead of a bordered block, and narrows the action buttons' padding, so
   cards fit two columns (`ServerListScreen.tsx` switches at 800px instead of
-  1040px).
+  1040px). After the copy button sits `ShareLinkButton` (a fork file that
+  renders nothing; **`src/overrides/ShareLinkButton.tsx`** copies a server
+  link when the host passes `shareLink`). The URL fills the row, so both
+  buttons sit at the card's right edge.
+- **`ViewHeader.tsx`** takes its logo, link and label from `headerBrand.ts`
+  (a fork file with upstream's values; **`src/overrides/headerBrand.ts`** uses
+  the host's `brandLogo` / `brandLogoDark` / `brandLink` / `brandName`).
+- **`utils/deepLink.ts`** has an `openTool` field upstream never sets, and
+  **`InspectorView.tsx`** acts on it like on `openApp`: once connected, the
+  Tools tab opens with that tool selected and its form seeded. It never
+  calls the tool.
 
 Not supported: stdio servers, config import from disk, the web client's own token-gated deep links,
 and the dedicated app origin for `_meta.ui.domain` (such apps render under the
@@ -70,9 +80,10 @@ opaque origin, with upstream's warning).
 
 ## Server links
 
-`?serverUrl=<url>&transport=<streamable-http|sse>[&name=<id>]` opens the
-Inspector connected to that server. `name` becomes the entry's id (sanitized,
-suffixed if taken); without it the id comes from the host. `src/serverLink.ts` rewrites the link into the web
+`?serverUrl=<url>&transport=<streamable-http|sse>[&name=<id>][&tool=<name>]`
+opens the Inspector connected to that server. `name` becomes the entry's id
+(sanitized, suffixed if taken); without it the id comes from the host. `tool`
+opens that tool on the Tools tab (selected, not called). `src/serverLink.ts` rewrites the link into the web
 client's own deep-link form with a per-page token, so upstream's flow adds the
 server and connects (each server gets its own entry, see
 `src/overrides/deepLink.ts`). Its token gate guards stdio spawning and the

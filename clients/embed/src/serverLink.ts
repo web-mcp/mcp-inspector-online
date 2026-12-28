@@ -1,6 +1,7 @@
 /**
- * Server links: `?serverUrl=<url>&transport=<streamable-http|http|sse>[&name=<id>]`
- * open the Inspector connected to that server.
+ * Server links: `?serverUrl=<url>&transport=<streamable-http|http|sse>[&name=<id>][&tool=<name>]`
+ * open the Inspector connected to that server, and with `tool`, on the Tools
+ * tab with that tool selected (never called; see `./overrides/deepLink`).
  *
  * The web client already has this flow — its deep link adds a `deep-link`
  * server entry and connects (`utils/deepLink.ts`, `useConnectionLifecycle`) —
@@ -28,6 +29,7 @@ const LINK_PARAMS = [
   "serverUrl",
   "transport",
   "name",
+  "tool",
   "autoConnect",
   "openApp",
   "appArgs",
@@ -71,6 +73,7 @@ export function prepareServerLink(): () => void {
   const serverUrl = params.get("serverUrl");
   const transport = params.get("transport");
   const name = params.get("name");
+  const tool = params.get("tool");
   for (const name of LINK_PARAMS) params.delete(name);
 
   if (serverUrl && isHttpUrl(serverUrl)) {
@@ -80,6 +83,7 @@ export function prepareServerLink(): () => void {
     linked.set("serverUrl", serverUrl);
     linked.set("transport", upstreamTransport(transport));
     if (name) linked.set("name", name);
+    if (tool) linked.set("tool", tool);
     linked.set("autoConnect", token);
     replaceSearch(linked);
   } else {

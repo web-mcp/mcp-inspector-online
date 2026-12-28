@@ -27,6 +27,7 @@ import { ServerStatusIndicator } from "../../elements/ServerStatusIndicator/Serv
 import { TransportBadge } from "../../elements/TransportBadge/TransportBadge";
 import { ConnectionToggle } from "../../elements/ConnectionToggle/ConnectionToggle";
 import { CopyButton } from "../../elements/CopyButton/CopyButton";
+import { ShareLinkButton } from "./ShareLinkButton";
 import {
   describeProtocolEraMismatch,
   suggestedEraNames,
@@ -161,6 +162,8 @@ const CommandText = Text.withProps({
   ff: "monospace",
   truncate: "end",
   miw: 0,
+  // Takes the row, so the copy and share buttons sit at the card's right edge.
+  flex: 1,
 });
 
 const ModeText = Text.withProps({
@@ -427,6 +430,8 @@ export function ServerCard({
             <CommandRow>
               <CommandText title={commandOrUrl}>{commandOrUrl}</CommandText>
               <CopyButton value={commandOrUrl} flush label="URL" />
+              {/* web-mcp: share-link slot, empty upstream (./ShareLinkButton). */}
+              <ShareLinkButton id={id} config={config} />
             </CommandRow>
 
             <Group justify="space-between">

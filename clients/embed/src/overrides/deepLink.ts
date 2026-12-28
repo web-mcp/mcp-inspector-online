@@ -8,6 +8,10 @@
  * id that is already taken gets a `-2`, `-3` suffix, so a link can never
  * repoint an existing entry (say, an authorized `github`) at another URL. The
  * rest of the flow (add the entry, connect) is upstream's, unchanged.
+ *
+ * A `tool` parameter becomes `openTool`: once connected, the Tools tab opens
+ * with that tool selected and its form seeded (a fork edit in InspectorView,
+ * marked web-mcp). It only selects; nothing is called.
  */
 
 import { parseDeepLink as upstreamParseDeepLink } from "@inspector/web/utils/deepLink";
@@ -75,7 +79,8 @@ export function parseDeepLink(
 ): DeepLink | undefined {
   const parsed = upstreamParseDeepLink(search, authToken);
   if (!parsed) return parsed;
-  const name = new URLSearchParams(search).get("name");
-  const serverId = resolveServerId(parsed.serverConfig, name);
-  return serverId ? { ...parsed, serverId } : parsed;
+  const params = new URLSearchParams(search);
+  const serverId = resolveServerId(parsed.serverConfig, params.get("name"));
+  const openTool = params.get("tool")?.trim() || undefined;
+  return { ...parsed, ...(serverId && { serverId }), openTool };
 }

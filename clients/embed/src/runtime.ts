@@ -39,6 +39,12 @@ export interface EmbedRuntimeOptions {
   /** Server directory the header links to, in Active Sessions' place. */
   serversLink?: string;
   /**
+   * Absolute URL of a page that opens server links (this Inspector's own
+   * public address). Server cards then offer a link to share, `<shareLink>?
+   * serverUrl=…`. Omitted, no share button.
+   */
+  shareLink?: string;
+  /**
    * The host's brand in the header, in place of the MCP logo and its link to
    * modelcontextprotocol.io. All three are needed; otherwise upstream's stays.
    */
@@ -60,6 +66,7 @@ let current: Required<
     | "oauthRedirectUrl"
     | "sandboxUrl"
     | "serversLink"
+    | "shareLink"
     | "brandLogo"
     | "brandLogoDark"
     | "brandLink"
@@ -67,6 +74,7 @@ let current: Required<
   >
 > & {
   serversLink: string | undefined;
+  shareLink: string | undefined;
   brandLogo: string | undefined;
   brandLogoDark: string | undefined;
   brandLink: string | undefined;
@@ -83,6 +91,7 @@ let current: Required<
   oauthRedirectUrl: undefined,
   sandboxUrl: undefined,
   serversLink: undefined,
+  shareLink: undefined,
   brandLogo: undefined,
   brandLogoDark: undefined,
   brandLink: undefined,
@@ -103,6 +112,7 @@ export function configureEmbedRuntime(options: EmbedRuntimeOptions): void {
     version: options.version ?? current.version,
     sandboxUrl: options.sandboxUrl,
     serversLink: options.serversLink,
+    shareLink: options.shareLink,
     brandLogo: options.brandLogo,
     brandLogoDark: options.brandLogoDark,
     brandLink: options.brandLink,
@@ -150,6 +160,10 @@ export function getBrand():
     link: brandLink,
     name: brandName,
   };
+}
+
+export function getShareLink(): string | undefined {
+  return current.shareLink;
 }
 
 export function getSandboxUrl(): string | undefined {

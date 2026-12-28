@@ -75,9 +75,11 @@ import {
 } from "../../../utils/correlateTransportErrors";
 import {
   applySchemaConstants,
+  collectSchemaDefaults,
   seedSchemaValues,
   toFormSchema,
 } from "../../../utils/jsonUtils";
+import { toolRowKey } from "../../../utils/toolUtils";
 import { MONITOR_COLUMN_ANIM_MS } from "./monitorColumnAnimation";
 
 const SORT_DEFAULT: SortDirection = "newest-first";
@@ -914,6 +916,36 @@ export function InspectorView({
     onActiveTabChange,
     onAppsUiChange,
     onSelectApp,
+  ]);
+
+  // web-mcp: the same for `deepLink.openTool` on the Tools tab: once connected
+  // and the tool is listed, switch to Tools with it selected and its form
+  // seeded the way a click on it seeds it. Selecting only: a link never calls
+  // a tool. Fires once, like the Apps effect above.
+  const deepLinkOpenToolRef = useRef(false);
+  useEffect(() => {
+    if (!deepLink?.openTool || deepLinkOpenToolRef.current) return;
+    if (connectionStatus !== "connected") return;
+    if (!availableTabs.includes("Tools")) return;
+    const index = tools.findIndex((t) => t.name === deepLink.openTool);
+    if (index < 0) return;
+    deepLinkOpenToolRef.current = true;
+    onActiveTabChange("Tools");
+    onToolsUiChange({
+      ...toolsUi,
+      selectedToolKey: toolRowKey(tools[index].name, index),
+      formValues: collectSchemaDefaults(
+        toFormSchema(tools[index].inputSchema) ?? {},
+      ),
+    });
+  }, [
+    deepLink,
+    connectionStatus,
+    availableTabs,
+    tools,
+    toolsUi,
+    onActiveTabChange,
+    onToolsUiChange,
   ]);
 
   // The monitor tab shown in the column, clamped to what's available (e.g. a

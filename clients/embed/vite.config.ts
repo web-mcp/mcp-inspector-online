@@ -67,6 +67,10 @@ const OVERRIDES = new Map([
     path.resolve(embedRoot, "src/overrides/MonitorPlaceholder.tsx"),
   ],
   [
+    path.join(webSrc, "components/groups/ServerCard/ShareLinkButton"),
+    path.resolve(embedRoot, "src/overrides/ShareLinkButton.tsx"),
+  ],
+  [
     path.join(webSrc, "components/groups/ViewHeader/headerBrand"),
     path.resolve(embedRoot, "src/overrides/headerBrand.ts"),
   ],

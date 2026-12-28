@@ -16,6 +16,12 @@ export interface DeepLink {
   serverId: string;
   serverConfig: MCPServerConfig;
   openApp?: string;
+  /**
+   * web-mcp: a tool to open on the Tools tab once connected: selected, its
+   * form seeded with the schema's defaults, never called. Upstream never sets
+   * it; the embed fills it from its own `tool` link parameter.
+   */
+  openTool?: string;
   appArgs: Record<string, unknown>;
   /**
    * When true, the Apps screen opens the selected app automatically once it is

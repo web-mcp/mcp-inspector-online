@@ -60,6 +60,14 @@ export interface InspectorAppProps {
    */
   serversLink?: string;
   /**
+   * Absolute URL of the page that opens server links, usually this
+   * Inspector's public address. Set, each remote server's card gets a button,
+   * after its copy button, that copies `<shareLink>?serverUrl=…&transport=…
+   * &name=…`: whoever opens it gets that server added and connected. Headers
+   * and credentials never go into the link.
+   */
+  shareLink?: string;
+  /**
    * Extra content for the monitoring column's placeholder, shown before a
    * server is connected, below its explanation and the `serversLink` button.
    * Rendered inside the Inspector's Mantine provider.
