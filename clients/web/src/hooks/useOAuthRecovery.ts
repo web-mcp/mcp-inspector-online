@@ -97,6 +97,7 @@ import {
   TOAST_AUTOCLOSE_MEDIUM_MS,
   TOAST_AUTOCLOSE_SHORT_MS,
 } from "../utils/toasts/toastDurations";
+import { getAppHomePath } from "../lib/appHomePath";
 
 /** The banner raised when a session needs the user to authorize again. */
 export interface ReAuthBannerState {
@@ -1313,7 +1314,7 @@ export function useOAuthRecovery({
 
     // Strip the code/state off the URL immediately so a reload can't replay
     // the (now single-use) authorization code through the exchange again.
-    window.history.replaceState({}, "", "/");
+    window.history.replaceState({}, "", getAppHomePath());
 
     if (stateRejected) {
       notifications.show({

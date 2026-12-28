@@ -24,9 +24,10 @@ import {
   type MantineTransition,
 } from "@mantine/core";
 import type { Implementation } from "@modelcontextprotocol/client";
-import { MdLightMode, MdDarkMode, MdLan, MdSettings } from "react-icons/md";
+import { MdLightMode, MdDarkMode, MdSettings } from "react-icons/md";
 import { TbBrandOauth } from "react-icons/tb";
 import { VscDebugDisconnect } from "react-icons/vsc";
+import { ActiveSessionsButton } from "./ActiveSessionsButton";
 import type { ConnectionStatus } from "@inspector/core/mcp/types.js";
 import { ServerStatusIndicator } from "../../elements/ServerStatusIndicator/ServerStatusIndicator";
 import { ClearOAuthConfirmModal } from "../ClearOAuthConfirmModal/ClearOAuthConfirmModal";
@@ -34,8 +35,7 @@ import {
   MonitoringToggle,
   type MonitoringToggleProps,
 } from "../../elements/MonitoringToggle/MonitoringToggle";
-import mcpLogo from "../../../theme/assets/MCP.svg";
-import mcpLogoDark from "../../../theme/assets/MCP-dark.svg";
+import { getHeaderBrand } from "./headerBrand";
 
 // The single monitoring-sidebar affordance (#1661): its open state + toggle
 // callback (`MonitoringToggleProps`, reused as the one source of truth). Present
@@ -243,12 +243,6 @@ const ClearOAuthIcon = ActionIcon.withProps({
   "aria-label": "Clear OAuth",
 });
 
-const ActiveSessionsToggle = ActionIcon.withProps({
-  variant: "subtle",
-  size: 36,
-  "aria-label": "Active sessions",
-});
-
 const ClientSettingsToggle = ActionIcon.withProps({
   variant: "subtle",
   size: 36,
@@ -400,14 +394,15 @@ export function ViewHeader(props: ViewHeaderProps) {
   // direction for every connect/disconnect-animated region.
   const connectedAnim = props.connected ? "in" : "out";
 
-  const logoSrc = colorScheme === "dark" ? mcpLogoDark : mcpLogo;
+  // web-mcp: logo, link and label come from ./headerBrand.
+  const brand = getHeaderBrand(colorScheme);
 
   return (
     <HeaderBar>
       <LeftSection>
-        <Tooltip label="MCP Documentation">
-          <LogoLink>
-            <LogoImage src={logoSrc} />
+        <Tooltip label={brand.label}>
+          <LogoLink href={brand.href}>
+            <LogoImage src={brand.src} alt={brand.label} />
           </LogoLink>
         </Tooltip>
         {/* Every Transition in this header stays inline: Transition is a
@@ -529,11 +524,7 @@ export function ViewHeader(props: ViewHeaderProps) {
             </ClearOAuthIcon>
           </Tooltip>
         )}
-        <Tooltip label="Active sessions">
-          <ActiveSessionsToggle onClick={props.onOpenActiveSessions}>
-            <MdLan size={20} />
-          </ActiveSessionsToggle>
-        </Tooltip>
+        <ActiveSessionsButton onOpen={props.onOpenActiveSessions} />
         <Tooltip label="Client settings">
           <ClientSettingsToggle onClick={props.onOpenClientSettings}>
             <MdSettings size={20} />

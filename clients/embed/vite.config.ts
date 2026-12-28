@@ -5,7 +5,8 @@
  *
  * Three pieces of wiring make the unmodified web client run in a host page:
  *
- *  1. **Module overrides.** Six web `lib/` modules talk to the Node backend,
+ *  1. **Module overrides.** Seven web `lib/` modules talk to the Node backend
+ *     or assume the app is served at `/`,
  *     and core's schema validator needs `eval`, which strict-CSP hosts such as
  *     extension pages forbid. Any import that resolves to one of them is
  *     redirected to its counterpart in `src/overrides/`, so no upstream source is edited and a
@@ -40,6 +41,7 @@ const OVERRIDES = new Map([
     "tabEventChannel",
     "oauthCallbackPath",
     "authToken",
+    "appHomePath",
   ].map((name): [string, string] => [
     path.join(webSrc, "lib", name),
     path.resolve(embedRoot, "src/overrides", `${name}.ts`),
@@ -53,8 +55,24 @@ const OVERRIDES = new Map([
     path.resolve(embedRoot, "src/overrides/deepLink.ts"),
   ],
   [
+    path.join(webSrc, "components/groups/ViewHeader/ActiveSessionsButton"),
+    path.resolve(embedRoot, "src/overrides/ActiveSessionsButton.tsx"),
+  ],
+  [
     path.join(webSrc, "components/groups/ServerConfigModal/ServerConfigModal"),
     path.resolve(embedRoot, "src/overrides/ServerConfigModal.tsx"),
+  ],
+  [
+    path.join(webSrc, "components/views/InspectorView/MonitorPlaceholder"),
+    path.resolve(embedRoot, "src/overrides/MonitorPlaceholder.tsx"),
+  ],
+  [
+    path.join(webSrc, "components/groups/ViewHeader/headerBrand"),
+    path.resolve(embedRoot, "src/overrides/headerBrand.ts"),
+  ],
+  [
+    path.join(webSrc, "components/elements/CopyrightBadge/CopyrightBadge"),
+    path.resolve(embedRoot, "src/overrides/CopyrightBadge.tsx"),
   ],
 ]);
 const OVERRIDE_FILES = new Set(OVERRIDES.values());

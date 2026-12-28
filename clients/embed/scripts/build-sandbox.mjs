@@ -12,6 +12,14 @@
  *   _headers             Cloudflare Pages headers: the controller's
  *                        `frame-ancestors` CSP and no-store caching
  *
+ * An entry may also be a bare extension scheme, `chrome-extension:` or
+ * `moz-extension:`, admitting every extension of that browser: a Firefox
+ * extension's origin is a per-install random UUID, so it cannot be listed, and
+ * an unpacked build's ID differs from the store's. Admitting an embedder grants
+ * it nothing (the app still runs in an opaque origin, and the page binds its
+ * messaging to the one embedder that loaded it), so the list's job is keeping
+ * arbitrary *websites* from framing the sandbox; web schemes stay exact.
+ *
  * With no SANDBOX_EMBEDDER_ORIGINS the page keeps its loopback fallback
  * (`http://localhost|127.0.0.1` on any port) — what local development wants.
  *
@@ -34,6 +42,10 @@ const SOURCE = resolve(here, "../../web/static/sandbox_proxy.html");
 const PLACEHOLDER = "/*INSPECTOR_EMBEDDER_ORIGINS*/ null";
 const LOOPBACK_FRAME_ANCESTORS = ["http://127.0.0.1:*", "http://localhost:*"];
 const CSP_HOST_SOURCE = /^[a-z][a-z0-9+.-]*:\/\/[^\s;,'"[\]*]+$/i;
+// Bare schemes an entry may name, admitting every origin of that scheme.
+const EXTENSION_SCHEMES = new Set(["chrome-extension:", "moz-extension:"]);
+// The upstream check the scheme entries hook into; see renderSandbox.
+const PAGE_CHECK = "ALLOWED_EMBEDDER_ORIGINS.includes(referrerOrigin)";
 
 function parseOrigins(raw) {
   const list = (raw ?? "")
@@ -42,6 +54,10 @@ function parseOrigins(raw) {
     .filter(Boolean);
   const valid = [];
   for (const entry of list) {
+    if (EXTENSION_SCHEMES.has(entry.toLowerCase())) {
+      valid.push(entry.toLowerCase());
+      continue;
+    }
     if (!CSP_HOST_SOURCE.test(entry)) {
       throw new Error(`Not a valid origin for SANDBOX_EMBEDDER_ORIGINS: ${entry}`);
     }
@@ -52,15 +68,37 @@ function parseOrigins(raw) {
   return valid;
 }
 
+/**
+ * The page's allow-list as a JS expression. Exact origins alone stay a plain
+ * array literal. With a scheme entry it is still an array (the page tests
+ * `Array.isArray`), whose `includes` — the one call the page makes on it —
+ * also admits an origin of a listed scheme. A scheme entry is a value of
+ * EXTENSION_SCHEMES and nothing else, so no web origin is ever matched by it.
+ */
+function allowListExpression(origins) {
+  const json = (v) => JSON.stringify(v).replace(/</g, "\\u003c");
+  const exact = origins.filter((o) => !EXTENSION_SCHEMES.has(o));
+  const schemes = origins.filter((o) => EXTENSION_SCHEMES.has(o));
+  if (schemes.length === 0) return json(exact);
+  return `Object.assign(${json(exact)}, { includes(origin) {
+        return Array.prototype.includes.call(this, origin) ||
+          (typeof origin === "string" && ${json(schemes)}.some((s) =>
+            origin.startsWith(s + "//") && origin.length > s.length + 2));
+      } })`;
+}
+
 export function renderSandbox(origins) {
   const html = readFileSync(SOURCE, "utf8");
   if (!html.includes(PLACEHOLDER)) {
     throw new Error(`Upstream sandbox page no longer carries ${PLACEHOLDER}`);
   }
+  // Scheme entries work only through this exact call; if upstream changes
+  // how it checks the list, fail the build rather than silently lose them.
+  if (!html.includes(PAGE_CHECK)) {
+    throw new Error(`Upstream sandbox page no longer checks ${PAGE_CHECK}`);
+  }
   const literal =
-    origins.length > 0
-      ? JSON.stringify(origins).replace(/</g, "\\u003c")
-      : "null";
+    origins.length > 0 ? allowListExpression(origins) : "null";
   const page = html.replace(PLACEHOLDER, () => literal);
   const ancestors = origins.length > 0 ? origins : LOOPBACK_FRAME_ANCESTORS;
   return { page, csp: `frame-ancestors ${ancestors.join(" ")}` };

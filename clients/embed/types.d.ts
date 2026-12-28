@@ -7,7 +7,7 @@
  * type-checked against this declaration.
  */
 
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 export interface InspectorAppProps {
   /**
@@ -23,6 +23,13 @@ export interface InspectorAppProps {
    * route to the same page.
    */
   basePath?: string;
+  /**
+   * Path the address bar returns to once an OAuth callback has been read
+   * (the callback URL is replaced so a reload cannot replay the code).
+   * Defaults to `basePath`, or `/`. Set it when the app's page is not
+   * `basePath` itself, e.g. an extension's `/inspector.html`.
+   */
+  appPath?: string;
   /**
    * OAuth callback route, when it cannot be derived from `basePath` (e.g. a
    * browser extension page, where it must be a real file such as
@@ -46,6 +53,28 @@ export interface InspectorAppProps {
    * other than the host page's. Enables MCP Apps; omitted, Apps stay off.
    */
   sandboxUrl?: string;
+  /**
+   * URL of a server directory, linked from the header (in a new tab) where
+   * the web client shows Active Sessions, which has no backend to list here.
+   * Omitted, that header button is hidden.
+   */
+  serversLink?: string;
+  /**
+   * Extra content for the monitoring column's placeholder, shown before a
+   * server is connected, below its explanation and the `serversLink` button.
+   * Rendered inside the Inspector's Mantine provider.
+   */
+  monitorPlaceholder?: ReactNode;
+  /**
+   * The host's brand in the header: its logo (an image URL), the link it
+   * opens (in a new tab) and its name (tooltip and alt text). Set all three
+   * to replace the MCP logo and its link to modelcontextprotocol.io.
+   */
+  brandLogo?: string;
+  /** `brandLogo` for the dark color scheme; `brandLogo` itself when omitted. */
+  brandLogoDark?: string;
+  brandLink?: string;
+  brandName?: string;
   /**
    * Accept `?serverUrl=<url>&transport=<streamable-http|sse>[&name=<id>]`
    * links: the server is added and connected on load. Default true.

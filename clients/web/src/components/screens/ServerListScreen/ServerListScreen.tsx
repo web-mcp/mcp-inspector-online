@@ -203,7 +203,10 @@ const PanelTitle = Title.withProps({
 // every card the same height. (#1528)
 const ServerGrid = SimpleGrid.withProps({
   type: "container",
-  cols: { base: 1, "1040px": 2, "1560px": 3 },
+  // web-mcp: 2 columns from 800px. The monitoring column now stays in place,
+  // which leaves the grid ~840px at a 1440px window; with the compact card the
+  // action row still fits a card about 400px wide.
+  cols: { base: 1, "800px": 2, "1560px": 3 },
   spacing: "lg",
   styles: GRID_SURFACE_STYLES,
 });

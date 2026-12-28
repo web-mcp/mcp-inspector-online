@@ -15,6 +15,7 @@ import {
   VisuallyHidden,
   type MantineTransition,
 } from "@mantine/core";
+import { MonitorPlaceholder } from "./MonitorPlaceholder";
 import { useElementSize, useLocalStorage } from "@mantine/hooks";
 import type { Implementation, Tool } from "@modelcontextprotocol/client";
 import type { ServerEntry } from "@inspector/core/mcp/types.js";
@@ -824,6 +825,9 @@ export function InspectorView({
   const monitorColumnAvailable =
     (connected || failed) && monitorAvailable.length > 0;
   const effectivePinned = monitorPinned && monitorColumnAvailable;
+  // web-mcp: while no session is live the column keeps its place with a
+  // placeholder, so connecting fills it instead of opening it (no reflow).
+  const showMonitorPlaceholder = !connected && !effectivePinned;
 
   // The header loses the monitor group while the column is open (its screens
   // live in the column instead); otherwise it shows every available tab.
@@ -1416,7 +1420,7 @@ export function InspectorView({
           {/* Stays inline: Transition is a headless, non-`factory()` Mantine
               component with no `.withProps` static. */}
           <Transition
-            mounted={effectivePinned}
+            mounted={effectivePinned || showMonitorPlaceholder}
             transition={columnSlide}
             duration={COLUMN_ANIM_MS}
             exitDuration={COLUMN_ANIM_MS}
@@ -1436,14 +1440,18 @@ export function InspectorView({
                   aria-label="Resize monitoring sidebar"
                 />
                 <MonitoringColumn w={columnWidth}>
-                  <MonitoringScreen
-                    tabs={monitorAvailable}
-                    value={effectiveMonitorTab}
-                    onChange={handleMonitorTabChange}
-                    searchValue={monitorSearch}
-                    onSearchChange={setMonitorSearch}
-                    screens={monitorScreens}
-                  />
+                  {effectivePinned ? (
+                    <MonitoringScreen
+                      tabs={monitorAvailable}
+                      value={effectiveMonitorTab}
+                      onChange={handleMonitorTabChange}
+                      searchValue={monitorSearch}
+                      onSearchChange={setMonitorSearch}
+                      screens={monitorScreens}
+                    />
+                  ) : (
+                    <MonitorPlaceholder />
+                  )}
                 </MonitoringColumn>
               </MonitorColumnGroup>
             )}

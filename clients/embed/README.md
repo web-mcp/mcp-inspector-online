@@ -16,11 +16,13 @@ import "@mcp/inspector/style.css";
 | -------------------- | -------------------------- | ----------------------------------------------------------------------- |
 | `fetch`              | `globalThis.fetch`         | Outbound fetch for MCP and OAuth traffic (e.g. a CORS-relaying fetch).  |
 | `basePath`           | `""`                       | Path the app is mounted at; the OAuth callback defaults under it.       |
+| `appPath`            | `basePath`, or `/`         | Where the address bar returns after an OAuth callback; must mount the app. |
 | `oauthCallbackPath`  | `${basePath}/oauth/callback` | Path the authorization server redirects back to. It must mount the app. |
 | `oauthRedirectUrl`   | this origin + `oauthCallbackPath` | Redirect URI sent to authorization servers, for a host they would refuse (an extension page): an https relay that returns `code`/`state` to `oauthCallbackPath` in the same tab. |
 | `storagePrefix`      | `mcp-inspector-embed`      | `localStorage` key prefix for servers and settings.                     |
 | `version`            | —                          | Shown in the UI.                                                        |
 | `serverLinks`        | `true`                     | Accept `?serverUrl=&transport=` links (see below).                      |
+| `serversLink`        | —                          | Server directory the header links to (new tab), replacing Active Sessions; unset hides it. |
 | `sandboxUrl`         | —                          | Cross-origin MCP Apps sandbox page (see below). Unset, Apps are off.    |
 | `forceColorScheme` / `defaultColorScheme` | —     | Passed to `MantineProvider`.                                            |
 
@@ -44,6 +46,23 @@ No upstream source is edited. `vite.config.ts` swaps whole modules at build time
   interceptor that only matches the page's own origin.
 - **`src/transport.ts`** builds the browser-direct transports with the same
   fetch-wrapper stack as the Node backend. stdio is unavailable in a browser.
+  One layer is browser-only: **`src/standaloneStreamFallback.ts`** keeps a
+  connection up when the browser refuses the optional notification-stream
+  `GET` (typically a 405 sent without CORS headers). The Network log still
+  shows the failed request and Connection Info shows the stream as refused.
+
+Two layout changes are edits to upstream source, kept small and marked
+`web-mcp:` so a rebase finds them:
+
+- **`InspectorView.tsx`** keeps the monitoring column in place while no server
+  is connected, showing `MonitorPlaceholder` (a fork file; the embed swaps in
+  **`src/overrides/MonitorPlaceholder.tsx`**, which adds the `serversLink`
+  button). Connecting fills the column instead of opening it, so the Servers
+  grid does not reflow from two columns to one.
+- **`ServerCard.tsx`** shows the command/URL as one line with a copy button
+  instead of a bordered block, and narrows the action buttons' padding, so
+  cards fit two columns (`ServerListScreen.tsx` switches at 800px instead of
+  1040px).
 
 Not supported: stdio servers, config import from disk, the web client's own token-gated deep links,
 and the dedicated app origin for `_meta.ui.domain` (such apps render under the
@@ -70,12 +89,18 @@ same `frame-ancestors` header) as a static site:
 
 ```sh
 # Cloudflare Pages site in dist-sandbox/ (sandbox/index.html + _headers)
-SANDBOX_EMBEDDER_ORIGINS=https://mcp.ziziyi.com,chrome-extension://<id> \
+SANDBOX_EMBEDDER_ORIGINS=https://mcp.ziziyi.com,chrome-extension:,moz-extension: \
   pnpm --filter @mcp/inspector build:sandbox
 
 # Local: serve on http://127.0.0.1:6275/sandbox/ (loopback embedders by default)
 pnpm --filter @mcp/inspector dev:sandbox
 ```
+
+Entries are exact origins, or a bare `chrome-extension:` / `moz-extension:`
+admitting every extension of that browser (a Firefox extension's origin is a
+random per-install UUID; an unpacked build's ID differs from the store's).
+Admitting an embedder grants it nothing, so this only widens who may frame the
+sandbox; web origins are always listed exactly.
 
 Pass the deployed `https://<sandbox-host>/sandbox/` as `sandboxUrl`. Use a host
 on a different site from the Inspector where possible: a sibling subdomain is

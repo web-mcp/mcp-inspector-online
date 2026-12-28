@@ -58,7 +58,12 @@ function requestUrl(input: Parameters<typeof fetch>[0]): URL | undefined {
   }
 }
 
-function isStandaloneStreamRequest(
+/**
+ * Whether a request is the standalone notification stream `GET` described
+ * above. Exported for the browser embed, which answers a CORS-refused one the
+ * same way (`clients/embed/src/standaloneStreamFallback.ts`).
+ */
+export function isStandaloneStreamRequest(
   input: Parameters<typeof fetch>[0],
   init: Parameters<typeof fetch>[1],
   endpoint: URL,

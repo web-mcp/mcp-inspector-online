@@ -26,7 +26,7 @@ import type {
 import { ServerStatusIndicator } from "../../elements/ServerStatusIndicator/ServerStatusIndicator";
 import { TransportBadge } from "../../elements/TransportBadge/TransportBadge";
 import { ConnectionToggle } from "../../elements/ConnectionToggle/ConnectionToggle";
-import { ContentViewer } from "../../elements/ContentViewer/ContentViewer";
+import { CopyButton } from "../../elements/CopyButton/CopyButton";
 import {
   describeProtocolEraMismatch,
   suggestedEraNames,
@@ -149,6 +149,20 @@ const ServerName = Text.withProps({
   flex: 1,
 });
 
+// web-mcp: the command/URL on one line with a copy button, in place of the
+// bordered ContentViewer block, which made every card much taller.
+const CommandRow = Group.withProps({
+  gap: "xs",
+  wrap: "nowrap",
+});
+
+const CommandText = Text.withProps({
+  size: "sm",
+  ff: "monospace",
+  truncate: "end",
+  miw: 0,
+});
+
 const ModeText = Text.withProps({
   size: "sm",
   c: "dimmed",
@@ -177,9 +191,12 @@ const SettingsLink = Anchor.withProps({
   underline: "always",
 });
 
+// web-mcp: `px` narrows the default padding so a connected card's five
+// actions fit one row in a two-column grid.
 const SubtleButton = Button.withProps({
   variant: "subtle",
   size: "xs",
+  px: 6,
 });
 
 // Raise the card's ContentViewer Code block (the command/URL) to the "on-card"
@@ -195,6 +212,7 @@ const CARD_STYLES = {
 const RemoveButton = Button.withProps({
   variant: "subtle",
   size: "xs",
+  px: 6,
   // `color` drives the subtle hover/active tint; `c` overrides just the label
   // to the AA-compliant danger red (red.6 text alone fell under contrast).
   color: "red.6",
@@ -406,11 +424,10 @@ export function ServerCard({
               )}
             </MetaRow>
 
-            <ContentViewer
-              block={{ type: "text", text: commandOrUrl }}
-              copyable
-              wrap={false}
-            />
+            <CommandRow>
+              <CommandText title={commandOrUrl}>{commandOrUrl}</CommandText>
+              <CopyButton value={commandOrUrl} flush label="URL" />
+            </CommandRow>
 
             <Group justify="space-between">
               <ActionsRow>

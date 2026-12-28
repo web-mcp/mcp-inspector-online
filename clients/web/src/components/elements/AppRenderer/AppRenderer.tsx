@@ -140,6 +140,12 @@ export interface AppRendererProps {
   ref?: Ref<AppRendererHandle>;
 }
 
+/**
+ * The features delegated to the sandbox proxy frame: exactly the ones the
+ * proxy's buildAllowAttribute can hand on to an app.
+ */
+const SANDBOX_PROXY_ALLOW = "camera; microphone; geolocation; clipboard-write";
+
 function toError(err: unknown): Error {
   return err instanceof Error ? err : new Error(String(err));
 }
@@ -580,6 +586,14 @@ export function AppRenderer({
   // which then loads the untrusted MCP App content into a nested sandboxed
   // iframe. Sandboxing this outer frame would block the postMessage bridge
   // that `AppBridge` relies on.
+  //
+  // `allow` delegates the features an app may request to the proxy, so it can
+  // pass them on: the proxy is usually cross-origin (another port, or another
+  // host when embedded), and a cross-origin frame gets none of these unless its
+  // container grants them. It grants nothing to the app itself — the proxy
+  // sets the inner frame's `allow` from the app's approved
+  // `_meta.ui.permissions` alone (buildAllowAttribute in sandbox_proxy.html),
+  // so a feature the app did not declare stays blocked.
   return (
     // Box+iframe is a native element (not a Mantine primitive), so the
     // `.withProps()` extraction rule doesn't apply.
@@ -587,6 +601,7 @@ export function AppRenderer({
       component="iframe"
       ref={iframeRef}
       src={sandboxPath}
+      allow={SANDBOX_PROXY_ALLOW}
       title={appSourceTitle(source)}
       w="100%"
       h="100%"

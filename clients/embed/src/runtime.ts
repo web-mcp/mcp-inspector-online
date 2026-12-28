@@ -21,6 +21,11 @@ export interface EmbedRuntimeOptions {
    * route is derived from it (`<basePath>/oauth/callback`).
    */
   basePath?: string;
+  /**
+   * Path the address bar returns to after an OAuth callback; defaults to
+   * `basePath` (or `/`).
+   */
+  appPath?: string;
   /** Explicit OAuth callback route; overrides the `basePath` default. */
   oauthCallbackPath?: string;
   /** Absolute redirect URI for authorization servers, when not this origin's. */
@@ -31,6 +36,17 @@ export interface EmbedRuntimeOptions {
   version?: string;
   /** Cross-origin MCP Apps sandbox proxy URL; omitted disables Apps. */
   sandboxUrl?: string;
+  /** Server directory the header links to, in Active Sessions' place. */
+  serversLink?: string;
+  /**
+   * The host's brand in the header, in place of the MCP logo and its link to
+   * modelcontextprotocol.io. All three are needed; otherwise upstream's stays.
+   */
+  brandLogo?: string;
+  /** Logo for the dark color scheme; `brandLogo` is used when omitted. */
+  brandLogoDark?: string;
+  brandLink?: string;
+  brandName?: string;
 }
 
 const browserFetch: typeof fetch = (...args) => globalThis.fetch(...args);
@@ -38,18 +54,39 @@ const browserFetch: typeof fetch = (...args) => globalThis.fetch(...args);
 let current: Required<
   Omit<
     EmbedRuntimeOptions,
-    "fetch" | "oauthCallbackPath" | "oauthRedirectUrl" | "sandboxUrl"
+    | "fetch"
+    | "appPath"
+    | "oauthCallbackPath"
+    | "oauthRedirectUrl"
+    | "sandboxUrl"
+    | "serversLink"
+    | "brandLogo"
+    | "brandLogoDark"
+    | "brandLink"
+    | "brandName"
   >
 > & {
+  serversLink: string | undefined;
+  brandLogo: string | undefined;
+  brandLogoDark: string | undefined;
+  brandLink: string | undefined;
+  brandName: string | undefined;
+  appPath: string | undefined;
   fetch: typeof fetch | undefined;
   oauthCallbackPath: string | undefined;
   oauthRedirectUrl: string | undefined;
   sandboxUrl: string | undefined;
 } = {
   fetch: undefined,
+  appPath: undefined,
   oauthCallbackPath: undefined,
   oauthRedirectUrl: undefined,
   sandboxUrl: undefined,
+  serversLink: undefined,
+  brandLogo: undefined,
+  brandLogoDark: undefined,
+  brandLink: undefined,
+  brandName: undefined,
   basePath: "",
   storagePrefix: "mcp-inspector-embed",
   version: "",
@@ -59,11 +96,17 @@ export function configureEmbedRuntime(options: EmbedRuntimeOptions): void {
   current = {
     fetch: options.fetch,
     basePath: normalizeBasePath(options.basePath ?? current.basePath),
+    appPath: options.appPath,
     oauthCallbackPath: options.oauthCallbackPath,
     oauthRedirectUrl: options.oauthRedirectUrl,
     storagePrefix: options.storagePrefix ?? current.storagePrefix,
     version: options.version ?? current.version,
     sandboxUrl: options.sandboxUrl,
+    serversLink: options.serversLink,
+    brandLogo: options.brandLogo,
+    brandLogoDark: options.brandLogoDark,
+    brandLink: options.brandLink,
+    brandName: options.brandName,
   };
 }
 
@@ -91,6 +134,24 @@ export function getEmbedVersion(): string {
   return current.version;
 }
 
+export function getServersLink(): string | undefined {
+  return current.serversLink;
+}
+
+/** The host's header brand, when it set all of logo, link and name. */
+export function getBrand():
+  | { logo: string; logoDark: string; link: string; name: string }
+  | undefined {
+  const { brandLogo, brandLogoDark, brandLink, brandName } = current;
+  if (!brandLogo || !brandLink || !brandName) return undefined;
+  return {
+    logo: brandLogo,
+    logoDark: brandLogoDark ?? brandLogo,
+    link: brandLink,
+    name: brandName,
+  };
+}
+
 export function getSandboxUrl(): string | undefined {
   return current.sandboxUrl;
 }
@@ -103,6 +164,11 @@ export function getHostOAuthRedirectUrl(): string | undefined {
 /** The callback path the host passed, if any; it wins over `client.json`. */
 export function getHostOAuthCallbackPath(): string | undefined {
   return current.oauthCallbackPath;
+}
+
+/** Where the address bar goes once an OAuth callback is read (./overrides/appHomePath). */
+export function getAppPath(): string {
+  return current.appPath ?? (current.basePath || "/");
 }
 
 export function getOAuthCallbackPathForBase(): string {

@@ -150,19 +150,29 @@
         throw new Error("This file is only to be used in an iframe sandbox.");
       }
 
-      if (!document.referrer) {
-        throw new Error("No referrer, cannot validate embedding site.");
+      // The embedding page's origin. `location.ancestorOrigins[0]` is the
+      // parent frame's origin as the browser records it: the parent cannot
+      // set it, and no referrer policy strips it — which matters for an
+      // embedder that sends no referrer at all (a chrome-extension:// page
+      // sends none to a web origin). Where it is unavailable (Firefox), fall
+      // back to the referrer, comparing its parsed ORIGIN, never the raw
+      // string: a pattern over the full referrer is a prefix/substring match
+      // an attacker page's path or query can be shaped to satisfy.
+      function readEmbedderOrigin() {
+        const ancestors = window.location.ancestorOrigins;
+        if (ancestors && ancestors.length > 0 && ancestors[0] !== "null") {
+          return ancestors[0];
+        }
+        if (!document.referrer) {
+          throw new Error("No referrer, cannot validate embedding site.");
+        }
+        try {
+          return new URL(document.referrer).origin;
+        } catch (e) {
+          return null;
+        }
       }
-
-      // Compare the referrer's parsed ORIGIN, never the raw string: a pattern
-      // over the full referrer is a prefix/substring match an attacker page's
-      // path or query can be shaped to satisfy.
-      let referrerOrigin = null;
-      try {
-        referrerOrigin = new URL(document.referrer).origin;
-      } catch (e) {
-        referrerOrigin = null;
-      }
+      const referrerOrigin = readEmbedderOrigin();
 
       if (
         !referrerOrigin ||
@@ -175,9 +185,9 @@
         );
       }
 
-      // Extract the expected host origin from the referrer for origin validation.
-      // This is the origin we expect all parent messages to come from.
-      const EXPECTED_HOST_ORIGIN = new URL(document.referrer).origin;
+      // The origin we expect all parent messages to come from: the embedder
+      // validated above.
+      const EXPECTED_HOST_ORIGIN = referrerOrigin;
 
       // The inner iframe is sandboxed without allow-same-origin by default, so
       // its document has an opaque origin and every postMessage from it arrives

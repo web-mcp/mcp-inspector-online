@@ -19,6 +19,7 @@ import { cssVariablesResolver } from "@inspector/web/theme/cssVariables";
 import { installApiInterceptor } from "./backend/router";
 import { configureEmbedRuntime, setEmbedFetch } from "./runtime";
 import { prepareServerLink } from "./serverLink";
+import { MonitorPlaceholderSlot } from "./hostSlots";
 import type {
   InspectorApp as PublicInspectorApp,
   InspectorAppProps,
@@ -27,11 +28,18 @@ import type {
 export const InspectorApp: typeof PublicInspectorApp = function InspectorApp({
   fetch: fetchFn,
   basePath,
+  appPath,
   oauthCallbackPath,
   oauthRedirectUrl,
   storagePrefix,
   version,
   sandboxUrl,
+  serversLink,
+  brandLogo,
+  brandLogoDark,
+  brandLink,
+  brandName,
+  monitorPlaceholder,
   forceColorScheme,
   defaultColorScheme = "auto",
   serverLinks = true,
@@ -43,11 +51,17 @@ export const InspectorApp: typeof PublicInspectorApp = function InspectorApp({
     configureEmbedRuntime({
       fetch: fetchFn,
       basePath,
+      appPath,
       oauthCallbackPath,
       oauthRedirectUrl,
       storagePrefix,
       version,
       sandboxUrl,
+      serversLink,
+      brandLogo,
+      brandLogoDark,
+      brandLink,
+      brandName,
     });
     const release = installApiInterceptor();
     setReady(true);
@@ -56,11 +70,17 @@ export const InspectorApp: typeof PublicInspectorApp = function InspectorApp({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchFn is applied by the effect below without a remount
   }, [
     basePath,
+    appPath,
     oauthCallbackPath,
     oauthRedirectUrl,
     storagePrefix,
     version,
     sandboxUrl,
+    serversLink,
+    brandLogo,
+    brandLogoDark,
+    brandLink,
+    brandName,
   ]);
 
   useEffect(() => {
@@ -90,7 +110,9 @@ export const InspectorApp: typeof PublicInspectorApp = function InspectorApp({
       <Notifications position="bottom-right" />
       {/* Box, not a Mantine flex primitive: it only carries the mount class that reproduces the web client's `#root` containing block. */}
       <Box className="mcp-inspector-embed">
-        <App />
+        <MonitorPlaceholderSlot.Provider value={monitorPlaceholder}>
+          <App />
+        </MonitorPlaceholderSlot.Provider>
       </Box>
     </MantineProvider>
   );

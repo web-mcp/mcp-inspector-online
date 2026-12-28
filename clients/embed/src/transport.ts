@@ -40,6 +40,7 @@ import { createCookieJarWrapper } from "@inspector/core/mcp/node/cookieJarFetch.
 import { createSseLineCapFetch } from "@inspector/core/mcp/node/sseLineCapFetch.js";
 import { createOriginScopedHeadersFetch } from "@inspector/core/mcp/node/originScopedHeadersFetch.js";
 import { outboundFetch } from "./runtime";
+import { createStandaloneStreamFallbackFetch } from "./standaloneStreamFallback";
 
 export const STDIO_UNSUPPORTED_MESSAGE =
   "stdio servers run as a local process, which a web page cannot start. Use a Streamable HTTP or SSE server URL, or run the Inspector locally (npx @modelcontextprotocol/inspector).";
@@ -158,10 +159,17 @@ export const createTransportBrowser: CreateTransport = (
   const stampedFetch = createEventsMcpNameFetch(
     createNotificationHeadersFetch(fetchWithOptionalAuthIntercept),
   );
+  // Browser-only, and above the tracker for the same reason as the suppression
+  // below: the Network log records what really happened to the request, and
+  // only the SDK sees the "no stream" answer (see ./standaloneStreamFallback).
+  const streamSafeFetch = createStandaloneStreamFallbackFetch(
+    stampedFetch,
+    url,
+  );
   const httpFetch =
     settings?.suppressNotificationStream === true
-      ? createSuppressNotificationStreamFetch(stampedFetch, url)
-      : stampedFetch;
+      ? createSuppressNotificationStreamFetch(streamSafeFetch, url)
+      : streamSafeFetch;
   const transport = new LanguageMirroringStreamableHTTPClientTransport(url, {
     authProvider,
     ...skipIssuerMetadataValidation,
